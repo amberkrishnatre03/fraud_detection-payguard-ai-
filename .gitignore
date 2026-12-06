@@ -1,0 +1,28 @@
+# Environment & secrets (Neon PostgreSQL credentials)
+.env
+.env.*
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Large raw/processed datasets (models/*.joblib are ~5.5 MB and kept in Git)
+data/
+*.parquet
+!models/sample_cases.parquet
+*.csv
+
+# Python & Jupyter cache
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# macOS & IDE files
+.DS_Store
+.idea/
+.vscode/
+
+# Airflow logs & local SQLite db
+airflow/logs/
+*.db

@@ -1,0 +1,16 @@
+pandas
+numpy
+pyarrow
+scikit-learn
+lightgbm
+xgboost
+joblib
+datasets
+psycopg2-binary
+python-dotenv
+fastapi
+uvicorn
+pydantic
+streamlit
+requests
+plotly
