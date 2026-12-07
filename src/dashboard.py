@@ -1,18 +1,56 @@
 import os
+import sys
+import time
 from pathlib import Path
 import joblib
 import pandas as pd
 import plotly.express as px
 import requests
 import streamlit as st
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.append(str(ROOT))
+
 from src.database import fetch_transactions
 
+st.set_page_config(page_title="PayGuard AI | Fraud Command Center", page_icon="🛡️", layout="wide")
+
 API_URL = os.getenv("API_URL", "http://127.0.0.1:8000").rstrip("/")
-ROOT = Path(__file__).resolve().parent.parent
+
+
+def wake_api_silently():
+    """Pings /health once per session so Render starts booting the API immediately."""
+    try:
+        requests.get(f"{API_URL}/health", timeout=60)
+    except Exception:
+        pass
+
+
+def call_predict_with_retry(payload, max_wait_seconds=90):
+    """Retries automatically if Render is still waking up from sleep (502/503/504)."""
+    start_time = time.time()
+    while time.time() - start_time < max_wait_seconds:
+        try:
+            response = requests.post(f"{API_URL}/predict", json=payload, timeout=45)
+            if response.status_code == 200:
+                return response
+            if response.status_code in (502, 503, 504):
+                time.sleep(5)
+                continue
+            return response
+        except requests.exceptions.RequestException:
+            time.sleep(5)
+    raise TimeoutError("PayGuard API took longer than 90 seconds to wake up.")
+
+
+if "api_woken" not in st.session_state:
+    st.session_state["api_woken"] = True
+    with st.spinner("Waking up PayGuard AI engine (first visit takes ~30s)..."):
+        wake_api_silently()
+
 model_bundle = joblib.load(ROOT / "models" / "champion_model.joblib")
 samples_df = pd.read_parquet(ROOT / "models" / "sample_cases.parquet")
-
-st.set_page_config(page_title="PayGuard AI | Fraud Command Center", page_icon="🛡️", layout="wide")
 
 # --- HEADER & EXECUTIVE KPI BANNER ---
 st.title("🛡️ PayGuard AI — Real-Time Fraud Command Center")
@@ -217,7 +255,9 @@ with tab1:
                     "tx_hour": int(hour),
                     "extra_features": extra,
                 }
-                res = requests.post(f"{API_URL}/predict", json=payload, timeout=10)
+                with st.spinner("Running LightGBM + TreeSHAP inference..."):
+                    res = call_predict_with_retry(payload)
+
                 if res.status_code == 200:
                     data = res.json()
                     prob, tier, decision = data["fraud_probability"], data["risk_tier"], data["decision"]
